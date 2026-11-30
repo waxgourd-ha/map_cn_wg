@@ -16,6 +16,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import (
@@ -40,15 +41,46 @@ _LOGGER = logging.getLogger(__name__)
 
 DEVICE_NAME = "中国地图（冬瓜版）"
 DEVICE_IDENTIFIER = "map_cn_wg_release"
+MARKETPLACE_STORE = "marketplace.repositories"
+UPDATE_UNIQUE_ID = f"{DOMAIN}_update"
 
 def _installed_version() -> str | None:
     return read_version(os.path.join(INSTALL_PATH, "manifest.json"))
+
+async def _marketplace_manages(hass: HomeAssistant) -> bool:
+    try:
+        store: Store = Store(hass, 1, MARKETPLACE_STORE)
+        data = await store.async_load()
+    except Exception:
+        return False
+    if not isinstance(data, dict):
+        return False
+    for record in data.values():
+        if isinstance(record, dict) and record.get("installed") is True:
+            if record.get("domain") == DOMAIN:
+                return True
+    return False
+
+def _drop_own_entity(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    from homeassistant.helpers import entity_registry as er
+
+    registry = er.async_get(hass)
+    entity_id = registry.async_get_entity_id("update", DOMAIN, UPDATE_UNIQUE_ID)
+    if entity_id:
+        registry.async_remove(entity_id)
 
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
+    if await _marketplace_manages(hass):
+        _LOGGER.info(
+            "中国地图（冬瓜版）由 Marketplace 管理，跳过自建更新实体以免出现两个更新入口"
+        )
+        _drop_own_entity(hass, entry)
+        return
+
     coordinator: MapCnVersionCoordinator = hass.data[DOMAIN][entry.entry_id]["coordinator"]
 
     installed = await hass.async_add_executor_job(_installed_version)
@@ -73,7 +105,7 @@ class MapCnUpdateEntity(CoordinatorEntity[MapCnVersionCoordinator], UpdateEntity
     ) -> None:
         super().__init__(coordinator)
         self.entry = entry
-        self._attr_unique_id = f"{DOMAIN}_update"
+        self._attr_unique_id = UPDATE_UNIQUE_ID
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, DEVICE_IDENTIFIER)},
             name=DEVICE_NAME,
