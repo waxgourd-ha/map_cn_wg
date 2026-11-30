@@ -29,29 +29,39 @@ Home Assistant 2026.9 起，官方地图改用 OpenStreetMap 的矢量瓦片，�
 
 > 适用：Home Assistant **2026.9 及以上**。
 
-**方式一：Marketplace（推荐）**
+### 装法一：自建升级通道（推荐）
 
-1. **设置 → Marketplace** → 首次使用先点 **连接 GitHub**
-   （官方要求：添加第三方仓库必须先连接，只读公开信息，可随时在 GitHub 撤销）
-2. 右上角 **从链接添加**，填入 `https://github.com/waxgourd-ha/map_cn_wg`
-3. 搜索 **中国地图** → **下载** → 重启 Home Assistant
+**第一步：放文件**（只需要做一次）
 
-连好之后，也可以直接点下面的徽标：
+下载 `map_cn_wg-0.7.0.zip`，解压后把里面的 `custom_components/map_cn_wg` 整个文件夹
+放进 Home Assistant 的 `custom_components/` 目录，然后重启 Home Assistant。
 
-[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=waxgourd-ha&repository=map_cn_wg&category=integration)
+- 下载：`http://ota.wghaos.com/wgi/map_cn_wg/map_cn_wg-0.7.0.zip`
+- 备用：[GitCode](https://gitcode.com/wgihaos/map_cn_wg) / [GitHub](https://github.com/waxgourd-ha/map_cn_wg)
 
-**方式二：手动放文件**
+**第二步：添加集成**
 
-把 `custom_components/map_cn_wg` 整个文件夹放进 Home Assistant 的 `custom_components/` 目录，重启。
-适合不想连接 GitHub 的情况。
-
-### 添加集成
-
-重启后打开 **设置 → 设备与服务 → 添加集成**，搜索 **中国地图** 添加。也可以在 `configuration.yaml` 里写一行，重启后自动变成集成条目：
+**设置 → 设备与服务 → 添加集成**，搜索 **中国地图** 添加。也可以在 `configuration.yaml`
+里写一行，重启后自动变成集成条目：
 
 ```yaml
 map_cn_wg:
 ```
+
+**以后怎么升级**
+
+不用再手动放文件。**设置 → 系统 → 更新** 里会多出「中国地图（冬瓜版）」，
+集成自己检查新版本、自己提示；点一下就会自动下载、校验、替换并重启。
+
+### 装法二：Marketplace（备用）
+
+**设置 → Marketplace** → 先点 **连接 GitHub**（添加第三方仓库的官方要求，只读公开信息，
+可随时在 GitHub 撤销）→ 右上角 **从链接添加**，填入
+`https://github.com/waxgourd-ha/map_cn_wg` → 搜索 **中国地图** → **下载** → 重启。
+
+> Marketplace 走的是 GitHub 仓库，版本号按提交号显示，不如装法一清楚；
+> **两种装法选一种就好，不要重复安装**，否则「设置 → 系统 → 更新」里会出现两个更新入口，
+> 都操作同一个目录，容易互相覆盖。
 
 > 装好后地图就换了，不需要再改任何卡片或仪表盘。Home Assistant 更新版本后依然有效。
 
