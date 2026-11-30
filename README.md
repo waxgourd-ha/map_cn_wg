@@ -29,18 +29,21 @@ Home Assistant 2026.9 起，官方地图改用 OpenStreetMap 的矢量瓦片，�
 
 > 适用：Home Assistant **2026.9 及以上**。
 
-**一键安装**（市场 → 浏览并搜索「中国地图」）：
+**方式一：Marketplace（推荐）**
 
-[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=waxgourd-ha&repo=map_cn_wg&category=integration)
+1. **设置 → Marketplace** → 首次使用先点 **连接 GitHub**
+   （官方要求：添加第三方仓库必须先连接，只读公开信息，可随时在 GitHub 撤销）
+2. 右上角 **从链接添加**，填入 `https://github.com/waxgourd-ha/map_cn_wg`
+3. 搜索 **中国地图** → **下载** → 重启 Home Assistant
 
-也可以手动来：
+连好之后，也可以直接点下面的徽标：
 
-1. **设置 → Marketplace** → 右上角 **从链接添加**，填入
-   `https://github.com/waxgourd-ha/map_cn_wg`
-2. 搜索 **中国地图** → **下载**
-3. 重启 Home Assistant
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=waxgourd-ha&repository=map_cn_wg&category=integration)
 
-**没有市场时**：把 `map_cn_wg` 文件夹放进 Home Assistant 的 `custom_components/` 目录，重启。
+**方式二：手动放文件**
+
+把 `custom_components/map_cn_wg` 整个文件夹放进 Home Assistant 的 `custom_components/` 目录，重启。
+适合不想连接 GitHub 的情况。
 
 ### 添加集成
 
