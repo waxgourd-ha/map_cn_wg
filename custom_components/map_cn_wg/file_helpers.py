@@ -31,8 +31,9 @@ def remove_path(path: str) -> None:
         except OSError as err:
             _LOGGER.warning("Cannot remove %s: %s", path, err)
 
-def format_url(template: str, version: str) -> str:
-    return template.replace("{version}", version)
+def format_url(template: str, version: str, filename: str) -> str:
+    url = template.replace("{version}", version).rstrip("/")
+    return url if url.endswith(".zip") else f"{url}/{filename}"
 
 def sha256_file(path: str) -> str:
     digest = hashlib.sha256()

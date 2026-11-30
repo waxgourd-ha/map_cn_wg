@@ -174,11 +174,12 @@ class MapCnUpdateEntity(CoordinatorEntity[MapCnVersionCoordinator], UpdateEntity
     async def _download_any(self, version: str, path: str) -> None:
         bases = self.update_bases
         start = self.preferred_index % len(bases) if bases else 0
+        archive = os.path.basename(path)
         failures: list[str] = []
 
         for offset in range(len(bases)):
             base = bases[(start + offset) % len(bases)]
-            url = format_url(base, version)
+            url = format_url(base, version, archive)
             try:
                 await self._download(url, path)
             except HomeAssistantError as err:
