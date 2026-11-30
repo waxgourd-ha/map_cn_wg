@@ -1,0 +1,18 @@
+{
+  "domain": "map_cn_wg",
+  "name": "中国地图（冬瓜版）",
+  "codeowners": [
+    "@waxgourd-ha"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "frontend",
+    "http"
+  ],
+  "documentation": "https://github.com/waxgourd-ha/map_cn_wg",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/waxgourd-ha/map_cn_wg/issues",
+  "requirements": [],
+  "version": "0.7.0"
+}

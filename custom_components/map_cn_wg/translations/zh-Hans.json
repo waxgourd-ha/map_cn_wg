@@ -1,0 +1,52 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "中国地图（冬瓜版）",
+        "description": "把 Home Assistant 地图底图换成国内瓦片（高德 / 高德影像 / 腾讯 / 腾讯影像），首次登录页同样可用。",
+        "data": {
+          "provider": "底图来源",
+          "onboarding_latitude": "首次登录页初始纬度",
+          "onboarding_longitude": "首次登录页初始经度",
+          "onboarding_zoom": "首次登录页初始缩放"
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "已经配置过了"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "中国地图（冬瓜版）设置",
+        "description": "版本清单与升级包都按顺序尝试：第一个可用的生效。",
+        "data": {
+          "provider": "底图来源",
+          "onboarding_latitude": "首次登录页初始纬度",
+          "onboarding_longitude": "首次登录页初始经度",
+          "onboarding_zoom": "首次登录页初始缩放",
+          "version_urls": "版本清单地址（每行一个，按优先级）",
+          "update_base_urls": "升级包地址（每行一个，可用 '{version}' 占位）"
+        }
+      }
+    }
+  },
+  "selector": {
+    "provider": {
+      "options": {
+        "gaode": "高德（默认，免 Key）",
+        "gaode_satellite": "高德影像（卫星图）",
+        "tencent": "腾讯（免 Key，备选）",
+        "tencent_satellite": "腾讯影像（卫星图）"
+      }
+    }
+  },
+  "entity": {
+    "update": {
+      "map_cn_wg_update": {
+        "name": "中国地图（冬瓜版）"
+      }
+    }
+  }
+}

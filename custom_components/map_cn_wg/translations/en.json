@@ -1,0 +1,52 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "中国地图（冬瓜版）",
+        "description": "Replace the Home Assistant basemap with Chinese tiles (Gaode / Tencent, vector or satellite). Also applies to the sign-in page.",
+        "data": {
+          "provider": "Basemap provider",
+          "onboarding_latitude": "Onboarding map latitude",
+          "onboarding_longitude": "Onboarding map longitude",
+          "onboarding_zoom": "Onboarding map zoom"
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Already configured"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "中国地图（冬瓜版）设置",
+        "description": "Version manifest and update archive are tried in order; the first one that answers wins.",
+        "data": {
+          "provider": "Basemap provider",
+          "onboarding_latitude": "Onboarding map latitude",
+          "onboarding_longitude": "Onboarding map longitude",
+          "onboarding_zoom": "Onboarding map zoom",
+          "version_urls": "Version manifest URLs (one per line, in priority order)",
+          "update_base_urls": "Update archive URLs (one per line, '{version}' allowed)"
+        }
+      }
+    }
+  },
+  "selector": {
+    "provider": {
+      "options": {
+        "gaode": "Gaode (default, no key)",
+        "gaode_satellite": "Gaode satellite",
+        "tencent": "Tencent (no key, alternative)",
+        "tencent_satellite": "Tencent satellite"
+      }
+    }
+  },
+  "entity": {
+    "update": {
+      "map_cn_wg_update": {
+        "name": "中国地图（冬瓜版）"
+      }
+    }
+  }
+}
