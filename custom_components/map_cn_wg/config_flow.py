@@ -20,8 +20,6 @@ from .const import (
     DEFAULT_LATITUDE,
     DEFAULT_LONGITUDE,
     DEFAULT_PROVIDER,
-    DEFAULT_UPDATE_BASES,
-    DEFAULT_VERSION_URLS,
     DEFAULT_ZOOM,
     DOMAIN,
     PROVIDERS,
@@ -43,13 +41,6 @@ STEP_USER_SCHEMA = vol.Schema(
         vol.Optional(CONF_ZOOM, default=DEFAULT_ZOOM): vol.Coerce(float),
     }
 )
-
-def _as_lines(value: object, default: tuple[str, ...]) -> str:
-    if isinstance(value, str) and value.strip():
-        return value
-    if isinstance(value, (list, tuple)) and value:
-        return "\n".join(str(item) for item in value)
-    return "\n".join(default)
 
 class MapCnConfigFlow(ConfigFlow, domain=DOMAIN):
 
@@ -83,7 +74,13 @@ class MapCnOptionsFlow(OptionsFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         if user_input is not None:
-            return self.async_create_entry(title="", data=user_input)
+
+            data = dict(user_input)
+            current = {**self.config_entry.data, **self.config_entry.options}
+            for key in (CONF_VERSION_URLS, CONF_UPDATE_BASES):
+                if key in current:
+                    data[key] = current[key]
+            return self.async_create_entry(title="", data=data)
 
         return self.async_show_form(step_id="init", data_schema=self._schema())
 
@@ -106,17 +103,5 @@ class MapCnOptionsFlow(OptionsFlow):
                 vol.Optional(
                     CONF_ZOOM, default=current.get(CONF_ZOOM, DEFAULT_ZOOM)
                 ): vol.Coerce(float),
-                vol.Optional(
-                    CONF_VERSION_URLS,
-                    default=_as_lines(current.get(CONF_VERSION_URLS), DEFAULT_VERSION_URLS),
-                ): selector.TextSelector(
-                    selector.TextSelectorConfig(multiline=True, type=selector.TextSelectorType.URL)
-                ),
-                vol.Optional(
-                    CONF_UPDATE_BASES,
-                    default=_as_lines(current.get(CONF_UPDATE_BASES), DEFAULT_UPDATE_BASES),
-                ): selector.TextSelector(
-                    selector.TextSelectorConfig(multiline=True, type=selector.TextSelectorType.URL)
-                ),
             }
         )

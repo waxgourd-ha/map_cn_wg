@@ -1,19 +1,31 @@
 const SERVERS = __SERVERS__;
 const RAW_TILE = __TILE__;
+const RAW_LOW_TILE = __LOW_TILE__;
+const LOW_SERVERS = __LOW_SERVERS__;
+const LOW_SCHEME = __LOW_SCHEME__;
 const RAW_DARK_TILE = __DARK_TILE__;
 const RAW_OVERLAY = __OVERLAY__;
 const OVERLAY_SERVERS = __OVERLAY_SERVERS__;
 const SCHEME = __SCHEME__;
 const DARK_FILTER = __DARK_FILTER__;
+const REVISION = __REVISION__;
 
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 const absolute = (url) => (url.startsWith("/") ? location.origin + url : url);
 const withSrv = (template, servers) =>
   template.includes("{srv}") && servers.length ? template.replace("{srv}", pick(servers)) : template;
+const expand = (template, servers) => (template ? absolute(withSrv(template, servers)) : "");
 
-const TILE = absolute(withSrv(RAW_TILE, SERVERS));
-const DARK_TILE = RAW_DARK_TILE ? absolute(withSrv(RAW_DARK_TILE, SERVERS)) : "";
-const OVERLAY = RAW_OVERLAY ? absolute(withSrv(RAW_OVERLAY, OVERLAY_SERVERS)) : "";
+const CFG = {
+  revision: REVISION,
+  scheme: SCHEME,
+  lowScheme: LOW_SCHEME,
+  darkFilter: DARK_FILTER,
+  tile: expand(RAW_TILE, SERVERS),
+  lowTile: expand(RAW_LOW_TILE, LOW_SERVERS),
+  darkTile: expand(RAW_DARK_TILE, SERVERS),
+  overlay: expand(RAW_OVERLAY, OVERLAY_SERVERS),
+};
 
 const flipY = (z, y) => 2 ** z - 1 - y;
 
@@ -21,25 +33,57 @@ const fill = (template, z, x, y) =>
   template
     .replace("{z}", z)
     .replace("{x}", x)
-    .replace("{y}", SCHEME === "tms" ? flipY(z, y) : y);
+    .replace("{y}", CFG.scheme === "tms" ? flipY(z, y) : y);
 
-const buildStyle = (tile, overlay) => {
-  const sources = {
-    base: { type: "raster", tileSize: 256, maxzoom: 18, scheme: SCHEME, tiles: [tile] },
+const BASE_MIN_ZOOM = 3;
+const LOW_MAX_ZOOM = 2;
+
+const buildStyle = (cfg, tile, overlay) => {
+  const sources = {};
+  const layers = [];
+  if (cfg.lowTile) {
+    sources.world = {
+      type: "raster",
+      tileSize: 256,
+      minzoom: 0,
+      maxzoom: LOW_MAX_ZOOM,
+      scheme: cfg.lowScheme,
+      tiles: [cfg.lowTile],
+    };
+    layers.push({ id: "world", type: "raster", source: "world" });
+  }
+  sources.base = {
+    type: "raster",
+    tileSize: 256,
+    minzoom: BASE_MIN_ZOOM,
+    maxzoom: 18,
+    scheme: cfg.scheme,
+    tiles: [tile],
   };
-  const layers = [{ id: "base", type: "raster", source: "base" }];
+  layers.push({ id: "base", type: "raster", source: "base" });
   if (overlay) {
-    sources.labels = { type: "raster", tileSize: 256, maxzoom: 18, scheme: SCHEME, tiles: [overlay] };
+    sources.labels = {
+      type: "raster",
+      tileSize: 256,
+      minzoom: BASE_MIN_ZOOM,
+      maxzoom: 18,
+      scheme: cfg.scheme,
+      tiles: [overlay],
+    };
     layers.push({ id: "labels", type: "raster", source: "labels" });
   }
   return JSON.stringify({ version: 8, sources, layers });
 };
 
-const LIGHT_STYLE = buildStyle(TILE, OVERLAY);
-const DARK_STYLE = DARK_TILE ? buildStyle(DARK_TILE, "") : LIGHT_STYLE;
+const makeStyles = (cfg) => ({
+  light: buildStyle(cfg, cfg.tile, cfg.overlay),
+  dark: cfg.darkTile ? buildStyle(cfg, cfg.darkTile, "") : buildStyle(cfg, cfg.tile, cfg.overlay),
+});
+
+let styles = makeStyles(CFG);
 
 let dark = false;
-const currentTile = () => (dark && DARK_TILE ? DARK_TILE : TILE);
+const currentTile = () => (dark && CFG.darkTile ? CFG.darkTile : CFG.tile);
 const tileUrl = (z, x, y) => fill(currentTile(), z, x, y);
 
 const originalFetch = window.fetch;
@@ -48,7 +92,7 @@ window.fetch = (input, init) => {
   const match = url.pathname.match(/^\/static\/map\/(light|dark)\.json$/);
   if (!match) return originalFetch.call(window, input, init);
   dark = match[1] === "dark";
-  const body = dark ? DARK_STYLE : LIGHT_STYLE;
+  const body = dark ? styles.dark : styles.light;
   return Promise.resolve(new Response(body, { headers: { "Content-Type": "application/json" } }));
 };
 
@@ -105,20 +149,73 @@ const tileObserver = new MutationObserver((mutations) => {
 
 tileObserver.observe(document, { childList: true, subtree: true });
 
+const filterCss = () =>
+  (CFG.darkFilter && !CFG.darkTile
+    ? "#map.dark .maplibregl-canvas{filter:invert(.9) hue-rotate(170deg) brightness(1.5) contrast(1.2) saturate(.3)}"
+    : "") + ".leaflet-control-attribution{display:none!important}";
+
+const filterStyles = new Set();
+const applyFilter = () => {
+  for (const style of filterStyles) style.textContent = filterCss();
+};
+
 const originalAttachShadow = Element.prototype.attachShadow;
 Element.prototype.attachShadow = function (init) {
   const root = originalAttachShadow.call(this, init);
   tileObserver.observe(root, { childList: true, subtree: true });
   if (this.localName === "ha-map") {
     const style = document.createElement("style");
-    style.textContent =
-      (DARK_FILTER && !DARK_TILE
-        ? "#map.dark .maplibregl-canvas{filter:invert(.9) hue-rotate(170deg) brightness(1.5) contrast(1.2) saturate(.3)}"
-        : "") + ".leaflet-control-attribution{display:none!important}";
+    style.textContent = filterCss();
+    filterStyles.add(style);
     root.append(style);
   }
   return root;
 };
+
+const findMaps = () => {
+  const maps = [];
+  const visit = (root) => {
+    for (const el of root.querySelectorAll("ha-map")) {
+      const map = el._engine && el._engine._map;
+      if (map) maps.push(map);
+    }
+    for (const el of root.querySelectorAll("*")) if (el.shadowRoot) visit(el.shadowRoot);
+  };
+  visit(document);
+  return maps;
+};
+
+const syncConfig = async () => {
+  try {
+    const resp = await originalFetch.call(window, "/api/map_cn_wg/config.json", {
+      cache: "no-store",
+    });
+    if (!resp.ok) return;
+    const next = await resp.json();
+    if (!next || next.revision === CFG.revision) return;
+    CFG.revision = next.revision;
+    CFG.scheme = next.scheme;
+    CFG.lowScheme = next.lowScheme;
+    CFG.darkFilter = next.darkFilter;
+    CFG.tile = expand(next.tile, next.servers);
+    CFG.lowTile = expand(next.lowTile, next.lowServers);
+    CFG.darkTile = expand(next.darkTile, next.servers);
+    CFG.overlay = expand(next.overlay, next.servers);
+    styles = makeStyles(CFG);
+    applyFilter();
+    for (const map of findMaps()) {
+      try {
+        map.setStyle(dark ? styles.dark : styles.light);
+      } catch (err) {
+
+      }
+    }
+  } catch (err) {
+
+  }
+};
+
+setInterval(syncConfig, 15000);
 
 Object.defineProperty(HTMLImageElement.prototype, "src", {
   ...originalSrc,

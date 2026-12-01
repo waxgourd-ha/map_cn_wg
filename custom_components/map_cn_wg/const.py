@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from typing import Final
 
 DOMAIN: Final = "map_cn_wg"
+
+VERSION: Final = json.loads(
+    (Path(__file__).parent / "manifest.json").read_text(encoding="utf-8")
+)["version"]
 
 CONF_PROVIDER: Final = "provider"
 CONF_LATITUDE: Final = "onboarding_latitude"
@@ -19,11 +25,12 @@ LEGACY_CONF_VERSION_URL: Final = "version_url"
 PROVIDER_SPECS: Final = {
     "gaode": {
         "tile": "https://webrd0{srv}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}",
+
+        "low_tile": "https://webrd0{srv}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=7&x={x}&y={y}&z={z}",
         "servers": ["1", "2", "3", "4"],
         "scheme": "xyz",
         "dark_filter": True,
-    },
-    "gaode_satellite": {
+    },    "gaode_satellite": {
         "tile": "https://webst0{srv}.is.autonavi.com/appmaptile?style=6&x={x}&y={y}&z={z}",
         "overlay": "https://webst0{srv}.is.autonavi.com/appmaptile?style=8&x={x}&y={y}&z={z}",
         "servers": ["1", "2", "3", "4"],
@@ -49,17 +56,28 @@ PROVIDER_SPECS: Final = {
 PROVIDERS: Final = tuple(PROVIDER_SPECS)
 DEFAULT_PROVIDER: Final = "gaode"
 
+DEFAULT_LOW_TILE: Final = (
+    "https://webrd0{srv}.is.autonavi.com/appmaptile"
+    "?lang=zh_cn&size=1&scale=1&style=7&x={x}&y={y}&z={z}"
+)
+DEFAULT_LOW_SERVERS: Final = ("1", "2", "3", "4")
+DEFAULT_LOW_SCHEME: Final = "xyz"
+
 TENCENT_SATELLITE_URL: Final = "https://p{srv}.map.gtimg.com/sateTiles/{z}/{xq}/{yq}/{xt}_{yt}.jpg"
 TENCENT_SATELLITE_SERVERS: Final = ("0", "1", "2", "3")
 
 MODULE_URL: Final = f"/api/{DOMAIN}/map.js"
+
+CONFIG_URL: Final = f"/api/{DOMAIN}/config.json"
 PATCH_MARKER: Final = f"/* {DOMAIN}:onboarding */"
+
+LOADER_MARKER: Final = f"<!-- {DOMAIN}:onboarding-loader -->"
 
 LEGACY_PATCH_MARKERS: Final = ("/* map_cn:onboarding */",)
 ANCHOR: Final = "<script>function _ls(d,e)"
 
-DEFAULT_LATITUDE: Final = 30.0
-DEFAULT_LONGITUDE: Final = 103.0
+DEFAULT_LATITUDE: Final = 29.2
+DEFAULT_LONGITUDE: Final = 110.2
 DEFAULT_ZOOM: Final = 1.6
 
 DEFAULT_VERSION_URLS: Final = (

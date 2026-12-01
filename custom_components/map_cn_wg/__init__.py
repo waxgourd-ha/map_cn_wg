@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
@@ -20,14 +21,20 @@ from .const import (
     ANCHOR,
     DEFAULT_LATITUDE,
     DEFAULT_LONGITUDE,
+    DEFAULT_LOW_SCHEME,
+    DEFAULT_LOW_SERVERS,
+    DEFAULT_LOW_TILE,
     DEFAULT_PROVIDER,
     DEFAULT_ZOOM,
     DOMAIN,
     LEGACY_PATCH_MARKERS,
+    LOADER_MARKER,
     MODULE_URL,
+    CONFIG_URL,
     PATCH_MARKER,
     PROVIDER_SPECS,
     PROVIDERS,
+    VERSION,
     CONF_LATITUDE,
     CONF_LONGITUDE,
     CONF_PROVIDER,
@@ -70,6 +77,20 @@ class MapCnJsView(HomeAssistantView):
         return web.Response(
             text=request.app["hass"].data[DOMAIN][entry_id]["js"],
             content_type="application/javascript",
+            headers={"Cache-Control": "no-store"},
+        )
+
+class MapCnConfigView(HomeAssistantView):
+
+    url = CONFIG_URL
+    name = f"api:{DOMAIN}:config"
+    requires_auth = False
+
+    async def get(self, request: web.Request) -> web.Response:
+        entry_id = request.app["hass"].data[DOMAIN]["active"]
+        return web.json_response(
+            request.app["hass"].data[DOMAIN][entry_id]["config"],
+            headers={"Cache-Control": "no-store"},
         )
 
 class MapCnTileRedirectView(HomeAssistantView):
@@ -89,7 +110,25 @@ class MapCnTileRedirectView(HomeAssistantView):
         except ValueError:
             return web.Response(status=400)
 
-def _build_js(options: dict) -> str:
+def _config_payload(options: dict, spec: dict) -> dict:
+    return {
+        "revision": _revision(options),
+        "tile": spec["tile"],
+        "servers": list(spec["servers"]),
+        "lowTile": spec.get("low_tile", DEFAULT_LOW_TILE),
+        "lowServers": list(spec.get("low_servers", DEFAULT_LOW_SERVERS)),
+        "lowScheme": spec.get("low_scheme", DEFAULT_LOW_SCHEME),
+        "darkTile": spec.get("dark_tile", ""),
+        "overlay": spec.get("overlay", ""),
+        "scheme": spec["scheme"],
+        "darkFilter": spec["dark_filter"],
+    }
+
+def _revision(options: dict) -> str:
+    raw = json.dumps(options, sort_keys=True, default=str).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()[:12]
+
+def _build_js(options: dict, config: dict, revision: str) -> str:
     root = Path(__file__).parent / "frontend"
     provider = options.get(CONF_PROVIDER, DEFAULT_PROVIDER)
     if provider not in PROVIDERS:
@@ -99,8 +138,12 @@ def _build_js(options: dict) -> str:
 
     script = (root / "map.js").read_text(encoding="utf-8")
     for placeholder, value in (
+        ("__REVISION__", json.dumps(revision)),
         ("__SERVERS__", json.dumps(spec["servers"])),
         ("__TILE__", json.dumps(spec["tile"])),
+        ("__LOW_TILE__", json.dumps(config["lowTile"])),
+        ("__LOW_SERVERS__", json.dumps(config["lowServers"])),
+        ("__LOW_SCHEME__", json.dumps(config["lowScheme"])),
         ("__DARK_TILE__", json.dumps(spec.get("dark_tile", ""))),
         ("__OVERLAY__", json.dumps(spec.get("overlay", ""))),
         ("__OVERLAY_SERVERS__", json.dumps(spec.get("servers", []) if spec.get("overlay") else [])),
@@ -117,7 +160,21 @@ def _build_js(options: dict) -> str:
     )
     return f"{script}\n{view}"
 
-def _patch_onboarding(script: str) -> None:
+def _onboarding_html(html: str) -> tuple[str, bool]:
+    block = f'{LOADER_MARKER}<script src="{MODULE_URL}"></script>'
+    inline_markers = "|".join(
+        re.escape(marker) for marker in (PATCH_MARKER, *LEGACY_PATCH_MARKERS)
+    )
+
+    pattern = rf"{re.escape(LOADER_MARKER)}<script[^>]*></script>|<script>(?:{inline_markers}).*?</script>"
+    matches = list(re.finditer(pattern, html, re.S))
+
+    patched = html
+    for match in reversed(matches):
+        patched = patched[: match.start()] + patched[match.end() :]
+    return patched.replace(ANCHOR, block + ANCHOR, 1), bool(matches)
+
+def _patch_onboarding() -> None:
     try:
         import hass_frontend
     except ImportError:
@@ -131,30 +188,20 @@ def _patch_onboarding(script: str) -> None:
         _LOGGER.warning("Cannot read %s: %s", target, err)
         return
 
-    block = f"<script>{PATCH_MARKER}\n{script}</script>"
-    markers = (PATCH_MARKER, *LEGACY_PATCH_MARKERS)
-    pattern = rf"<script>(?:{'|'.join(re.escape(m) for m in markers)}).*?</script>"
-    matches = list(re.finditer(pattern, html, re.S))
-    existing = matches[0] if matches else None
+    if ANCHOR not in html:
+        _LOGGER.warning("Unexpected %s layout, patch skipped", target.name)
+        return
 
-    if existing:
+    patched, replaced_existing = _onboarding_html(html)
+    if patched == html:
+        _disable_precompressed(target)
+        return
 
-        for extra in reversed(matches[1:]):
-            html = html[: extra.start()] + html[extra.end() :]
-        if existing.group(0) != block:
-            html = html[: existing.start()] + block + html[existing.end() :]
-        else:
-            _disable_precompressed(target)
-            return
-    else:
-        if ANCHOR not in html:
-            _LOGGER.warning("Unexpected %s layout, patch skipped", target.name)
-            return
+    if not replaced_existing:
         _backup_once(target, html)
-        html = html.replace(ANCHOR, block + ANCHOR, 1)
 
     try:
-        target.write_text(html, encoding="utf-8")
+        target.write_text(patched, encoding="utf-8")
     except OSError as err:
         _LOGGER.warning("Cannot write %s: %s", target, err)
         return
@@ -194,22 +241,29 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     options = {**entry.data, **entry.options}
-    script = await hass.async_add_executor_job(_build_js, options)
+    provider = options.get(CONF_PROVIDER, DEFAULT_PROVIDER)
+    spec = PROVIDER_SPECS.get(provider, PROVIDER_SPECS[DEFAULT_PROVIDER])
+    config = _config_payload(options, spec)
+    script = await hass.async_add_executor_job(
+        _build_js, options, config, config["revision"]
+    )
 
     hass.data.setdefault(DOMAIN, {})
     hass.data[DOMAIN][entry.entry_id] = {
         "js": script,
-        "provider": options.get(CONF_PROVIDER, DEFAULT_PROVIDER),
+        "config": config,
+        "provider": provider,
     }
     hass.data[DOMAIN]["active"] = entry.entry_id
 
     if not hass.data[DOMAIN].get("view"):
         hass.http.register_view(MapCnJsView())
+        hass.http.register_view(MapCnConfigView())
         hass.http.register_view(MapCnTileRedirectView())
         hass.data[DOMAIN]["view"] = True
 
-    add_extra_js_url(hass, MODULE_URL)
-    await hass.async_add_executor_job(_patch_onboarding, script)
+    add_extra_js_url(hass, f"{MODULE_URL}?v={VERSION}")
+    await hass.async_add_executor_job(_patch_onboarding)
 
     coordinator = MapCnVersionCoordinator(hass, entry)
 
